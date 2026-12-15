@@ -1,6 +1,6 @@
 <resources>
     <string name="controller_layer_title">Controller layer macros</string>
-    <string name="controller_layer_help">Hold a gamepad button and press another to send a keyboard key.</string>
+    <string name="controller_layer_help">Map gamepad combinations or phone volume buttons to keyboard keys.</string>
     <plurals name="layer_summary">
         <item quantity="one">%1$s · %2$d binding · %3$s</item>
         <item quantity="other">%1$s · %2$d bindings · %3$s</item>
@@ -31,4 +31,11 @@
     <string name="layer_punctuation">Punctuation</string>
     <string name="layer_numpad">Number pad</string>
     <string name="layer_media">Media</string>
+    <string name="phone_volume_title">Phone volume buttons</string>
+    <string name="phone_volume_up">Volume Up</string>
+    <string name="phone_volume_down">Volume Down</string>
+    <string name="phone_volume_default">Phone audio</string>
+    <string name="phone_volume_binding">%1$s  →  %2$s</string>
+    <string name="phone_volume_summary">Volume Up · %1$s\nVolume Down · %2$s</string>
+    <string name="phone_volume_help">No layer needed. Mapped buttons send keys only while your stream is in focus. Elsewhere they adjust phone volume. Reconnect after editing.</string>
 </resources>

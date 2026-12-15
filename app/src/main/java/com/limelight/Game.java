@@ -109,6 +109,7 @@ import android.widget.ImageButton;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.lifecycle.Lifecycle;
 import androidx.preference.PreferenceManager;
 
 import android.os.Looper;
@@ -1207,6 +1208,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         // Hide on-screen overlays in PiP mode
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (isInPictureInPictureMode()) {
+                if (controllerHandler != null) controllerHandler.releasePhoneVolumeKeys();
                 isHidingOverlays = true;
 
                 floatingButtonShown = floatingMenuButton.isShown();
@@ -1745,6 +1747,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     @Override
     protected void onPause() {
+        if (controllerHandler != null) controllerHandler.releasePhoneVolumeKeys();
         if (isFinishing()) {
             // Stop any further input device notifications before we lose focus (and pointer capture)
             if (controllerHandler != null) {
@@ -2035,6 +2038,21 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     private byte getModifierState() {
         return (byte) modifierFlags;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        // Intercept only in the stream activity, before the window adjusts phone audio.
+        return handlePhoneVolumeKey(event) || super.dispatchKeyEvent(event);
+    }
+
+    boolean handlePhoneVolumeKey(KeyEvent event) {
+        int code = event.getKeyCode();
+        return (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)
+                && connected && controllerHandler != null && hasWindowFocus() && !isFinishing()
+                && getLifecycle().getCurrentState() == Lifecycle.State.RESUMED
+                && (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !isInPictureInPictureMode())
+                && controllerHandler.handlePhoneVolumeKey(event);
     }
 
     @Override

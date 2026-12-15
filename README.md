@@ -17,6 +17,12 @@ While **Enable layer** is on and at least one binding exists, the layer button i
 
 The Android client sends ordinary keyboard events over the stream. Apollo and Sunshine need no additional software or macro configuration. Some games restrict keyboard and controller input at the same time. Mouse emulation uses its own controls.
 
+### Phone volume buttons
+
+In the same **Controller layer macros** screen, scroll to **Phone volume buttons**. Tap **Volume Up** or **Volume Down**, pick a keyboard key, then reconnect the stream. Each button works independently without a controller. Tap the assigned button and select **Remove binding** to restore phone audio control.
+
+A mapped button holds the keyboard key while pressed during a focused, foreground stream. The app releases it if you switch apps, pause streaming, or enter picture-in-picture. Unassigned buttons keep their normal volume function. No accessibility service or background permission is needed.
+
 ## Devlightstream DC stick tuning
 
 This experimental Android app has its own DC icon and application ID (`com.dngriffin.devlightstream.dc`). It installs alongside the original `devlightstream`, its debug build, and Artemis. Pair this app with your host separately; settings and pairing data are independent.

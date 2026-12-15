@@ -28,6 +28,8 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import static com.limelight.binding.input.ControllerLayer.BUTTONS;
 import static com.limelight.binding.input.ControllerLayer.KEYS;
+import static com.limelight.binding.input.ControllerLayer.PHONE_DOWN;
+import static com.limelight.binding.input.ControllerLayer.PHONE_UP;
 
 final class ControllerLayerDialog extends Dialog {
     private final Activity activity;
@@ -54,10 +56,21 @@ final class ControllerLayerDialog extends Dialog {
     }
 
     private static void updateSummary(Activity activity, Preference preference, Config config) {
-        preference.setSummary(config.layer == 0 ? activity.getString(R.string.controller_layer_help)
+        String summary = config.layer == 0 ? activity.getString(R.string.controller_layer_help)
                 : activity.getResources().getQuantityString(R.plurals.layer_summary, config.bindings.size(),
                 BUTTONS.get(config.layer), config.bindings.size(),
-                activity.getString(config.active() ? R.string.layer_on : R.string.layer_off)));
+                activity.getString(config.active() ? R.string.layer_on : R.string.layer_off));
+        if (!config.volumeBindings.isEmpty()) {
+            String volume = activity.getString(R.string.phone_volume_summary,
+                    volumeLabel(activity, config, PHONE_UP), volumeLabel(activity, config, PHONE_DOWN));
+            summary = config.layer == 0 ? volume : summary + "\n" + volume;
+        }
+        preference.setSummary(summary);
+    }
+
+    private static String volumeLabel(Activity activity, Config config, int button) {
+        Integer key = config.volumeBindings.get(button);
+        return key == null ? activity.getString(R.string.phone_volume_default) : KEYS.get(key);
     }
 
     ControllerLayerDialog(Activity activity, SharedPreferences prefs, Preference preference) {
@@ -146,8 +159,22 @@ final class ControllerLayerDialog extends Dialog {
         if (config.layer == 0) {
             note(label(R.string.layer_empty));
             action(label(R.string.layer_set), v -> listen(true));
-            return;
+        } else {
+            showControllerBindings();
         }
+        note(label(R.string.phone_volume_title)).setTypeface(null, Typeface.BOLD);
+        showVolumeBinding(PHONE_UP, R.string.phone_volume_up);
+        showVolumeBinding(PHONE_DOWN, R.string.phone_volume_down);
+        note(label(R.string.phone_volume_help));
+    }
+
+    private void showVolumeBinding(int button, int nameId) {
+        String name = label(nameId);
+        action(label(R.string.phone_volume_binding, name, volumeLabel(activity, config, button)),
+                v -> chooseKey(button, name, config.volumeBindings));
+    }
+
+    private void showControllerBindings() {
         if (!config.bindings.isEmpty()) {
             SwitchCompat enabled = new SwitchCompat(activity);
             enabled.setText(R.string.layer_enabled);
@@ -234,12 +261,16 @@ final class ControllerLayerDialog extends Dialog {
     }
 
     private void chooseKey(int button) {
-        page(label(R.string.layer_key, chord(button)), false);
-        if (config.bindings.containsKey(button)) {
-            note(label(R.string.layer_current, KEYS.get(config.bindings.get(button))));
+        chooseKey(button, chord(button), config.bindings);
+    }
+
+    private void chooseKey(int button, String name, Map<Integer, Integer> bindings) {
+        page(label(R.string.layer_key, name), false);
+        if (bindings.containsKey(button)) {
+            note(label(R.string.layer_current, KEYS.get(bindings.get(button))));
             action(label(R.string.layer_remove), v -> {
-                config.bindings.remove(button);
-                if (config.bindings.isEmpty()) config.enabled = true;
+                bindings.remove(button);
+                if (bindings == config.bindings && bindings.isEmpty()) config.enabled = true;
                 save();
                 showMain();
             });
@@ -270,7 +301,7 @@ final class ControllerLayerDialog extends Dialog {
                 used = 0;
             }
             Button choice = button(key.getValue(), v -> {
-                config.bindings.put(button, code);
+                bindings.put(button, code);
                 save();
                 showMain();
             });

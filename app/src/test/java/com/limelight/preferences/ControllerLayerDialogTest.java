@@ -126,4 +126,37 @@ public class ControllerLayerDialogTest {
             dialog.dismiss();
         }
     }
+
+    @Test public void volumeOnlyBindingsPersistEditAndRestorePhoneAudio() {
+        try (var control = Robolectric.buildActivity(AppCompatActivity.class)) {
+            control.get().setTheme(R.style.SettingsTheme);
+            control.setup();
+            var activity = control.get();
+            var prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+            prefs.edit().clear().commit();
+            Preference preference = new Preference(activity);
+            Dialog dialog = new ControllerLayerDialog(activity, prefs, preference);
+            dialog.show();
+            tap(dialog, activity.getString(R.string.phone_volume_binding, "Volume Up", "Phone audio"));
+            tap(dialog, "A");
+            tap(dialog, activity.getString(R.string.phone_volume_binding, "Volume Down", "Phone audio"));
+            tap(dialog, "F12");
+            dialog.dismiss();
+            var config = PreferenceConfiguration.readPreferences(activity).controllerLayer;
+            assertFalse(config.active());
+            assertEquals((Integer) 65, config.volumeBindings.get(ControllerLayer.PHONE_UP));
+            assertEquals((Integer) 123, config.volumeBindings.get(ControllerLayer.PHONE_DOWN));
+            dialog = new ControllerLayerDialog(activity, prefs, preference);
+            dialog.show();
+            tap(dialog, activity.getString(R.string.phone_volume_binding, "Volume Up", "A"));
+            tap(dialog, "Space");
+            tap(dialog, activity.getString(R.string.phone_volume_binding, "Volume Down", "F12"));
+            tap(dialog, "Remove binding");
+            assertNotNull(find(dialog.getWindow().getDecorView(), activity.getString(R.string.phone_volume_binding, "Volume Down", "Phone audio")));
+            config = ControllerLayer.Config.read(prefs);
+            assertEquals(1, config.volumeBindings.size());
+            assertEquals((Integer) 32, config.volumeBindings.get(ControllerLayer.PHONE_UP));
+            dialog.dismiss();
+        }
+    }
 }

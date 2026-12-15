@@ -154,7 +154,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     private ControllerHandler(Activity activityContext, NvConnection conn, GameGestures gestures,
                               PreferenceConfiguration prefConfig, ButtonCapture capture) {
         this.capture = capture;
-        this.layer = capture == null && prefConfig.controllerLayer.active()
+        this.layer = capture == null && (prefConfig.controllerLayer.active() ||
+                !prefConfig.controllerLayer.volumeBindings.isEmpty())
                 ? new ControllerLayer(prefConfig.controllerLayer, conn, MAX_GAMEPADS) : null;
         this.activityContext = activityContext;
         this.conn = conn;
@@ -321,10 +322,21 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         if (capture == null) deviceVibrator.cancel();
     }
 
+    public boolean handlePhoneVolumeKey(KeyEvent event) {
+        if (stopped || layer == null || prefConfig.controllerLayer.volumeBindings.isEmpty()) return false;
+        InputDevice device = event.getDevice();
+        if (device != null && isExternal(device)) return false;
+        return layer.handleVolumeKey(event);
+    }
+
+    public void releasePhoneVolumeKeys() {
+        if (layer != null) layer.releaseVolumeKeys();
+    }
+
     public void setLayerFocus(boolean focused) {
         if (layer == null || stopped) return;
         layer.setFocused(focused);
-        if (focused) return;
+        if (focused || !layer.hasControllerLayer()) return;
         // Button releases while another window has focus may never reach us.
         defaultContext.clearButtons();
         for (int i = 0; i < inputDeviceContexts.size(); i++) inputDeviceContexts.valueAt(i).clearButtons();

@@ -1,6 +1,7 @@
 package com.limelight.binding.input;
 
 import android.content.SharedPreferences;
+import android.view.KeyEvent;
 
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.input.KeyboardPacket;
@@ -13,6 +14,8 @@ import static com.limelight.nvstream.input.ControllerPacket.*;
 /** Local layer configuration and per-stream button transitions. */
 public final class ControllerLayer {
     public static final String PREF = "controller_layer";
+    // Negative preference IDs cannot collide with the positive gamepad flags.
+    public static final int PHONE_UP = -1, PHONE_DOWN = -2;
     // Local-only bits, outside the protocol's controller flags.
     static final int LT = 1 << 28, RT = 1 << 29;
     public static final Map<Integer, String> BUTTONS = new LinkedHashMap<>();
@@ -108,6 +111,8 @@ public final class ControllerLayer {
         public int layer;
         public final Map<Integer, Integer> bindings = new LinkedHashMap<>();
 
+        public final Map<Integer, Integer> volumeBindings = new LinkedHashMap<>();
+
         public boolean active() {
             return enabled && layer != 0 && !bindings.isEmpty();
         }
@@ -115,10 +120,15 @@ public final class ControllerLayer {
         // Keep the whole mapping in one preference so profile overrides are atomic.
         public void save(SharedPreferences prefs) {
             StringBuilder value = new StringBuilder(enabled ? "1" : "0").append(',').append(layer);
-            for (Map.Entry<Integer, Integer> binding : bindings.entrySet()) {
+            appendBindings(value, bindings);
+            appendBindings(value, volumeBindings);
+            prefs.edit().putString(PREF, value.toString()).apply();
+        }
+
+        private static void appendBindings(StringBuilder value, Map<Integer, Integer> entries) {
+            for (Map.Entry<Integer, Integer> binding : entries.entrySet()) {
                 value.append(',').append(binding.getKey()).append(',').append(binding.getValue());
             }
-            prefs.edit().putString(PREF, value.toString()).apply();
         }
 
         public static Config read(SharedPreferences prefs) {
@@ -130,11 +140,14 @@ public final class ControllerLayer {
                 if (fields.length < 2 || fields.length % 2 != 0) return config;
                 config.enabled = fields[0].equals("1");
                 config.layer = Integer.parseInt(fields[1]);
-                if (!BUTTONS.containsKey(config.layer)) return new Config();
+                if (config.layer != 0 && !BUTTONS.containsKey(config.layer)) return new Config();
                 for (int i = 2; i < fields.length; i += 2) {
                     int button = Integer.parseInt(fields[i]);
                     int key = Integer.parseInt(fields[i + 1]);
-                    if (button != config.layer && BUTTONS.containsKey(button) && KEYS.containsKey(key)) {
+                    if (!KEYS.containsKey(key)) continue;
+                    if (button == PHONE_UP || button == PHONE_DOWN) {
+                        config.volumeBindings.put(button, key);
+                    } else if (config.layer != 0 && button != config.layer && BUTTONS.containsKey(button)) {
                         config.bindings.put(button, key);
                     }
                 }
@@ -149,13 +162,16 @@ public final class ControllerLayer {
     private final int layer;
     private final int[] keys = new int[32];
     private final int[] owners = new int[256];
+    private final Map<Integer, Integer> volumeBindings;
+    private final Map<Integer, Integer> heldVolumeKeys = new LinkedHashMap<>();
     private int bound;
     private boolean focused = true;
     private final int[] previous, suppressed, active;
 
     ControllerLayer(Config config, NvConnection connection, int count) {
         this.connection = connection;
-        layer = config.layer;
+        volumeBindings = new LinkedHashMap<>(config.volumeBindings);
+        layer = config.active() ? config.layer : 0;
         for (Map.Entry<Integer, Integer> binding : config.bindings.entrySet()) {
             int button = binding.getKey();
             bound |= button;
@@ -171,6 +187,10 @@ public final class ControllerLayer {
         return flags | (lt != 0 ? LT : 0) | (rt != 0 ? RT : 0);
     }
 
+    boolean hasControllerLayer() {
+        return layer != 0;
+    }
+
     boolean layerDown(int buttons) {
         return (buttons & layer) != 0;
     }
@@ -181,6 +201,7 @@ public final class ControllerLayer {
 
     /** Returns the controls to remove from this gamepad packet. */
     synchronized int filter(int controller, int buttons) {
+        if (!hasControllerLayer()) return 0;
         // A button already held before the layer stays a normal gamepad button.
         int pressed = layerDown(buttons) ? buttons & ~previous[controller] & bound : 0;
         previous[controller] = buttons;
@@ -193,14 +214,51 @@ public final class ControllerLayer {
         active[controller] = held;
         // Multiple bindings (or controllers) can hold the same host key.
         for (int bits = pressed; bits != 0; bits &= bits - 1) {
-            int key = keys[Integer.numberOfTrailingZeros(bits)];
-            if (owners[key]++ == 0) send(key, KeyboardPacket.KEY_DOWN);
+            press(keys[Integer.numberOfTrailingZeros(bits)]);
         }
         for (int bits = released; bits != 0; bits &= bits - 1) {
-            int key = keys[Integer.numberOfTrailingZeros(bits)];
-            if (--owners[key] == 0) send(key, KeyboardPacket.KEY_UP);
+            release(keys[Integer.numberOfTrailingZeros(bits)]);
         }
         return layer | suppressed[controller];
+    }
+
+    // Share host key ownership with controller chords, including held modifiers.
+    private void press(int key) {
+        if (owners[key]++ == 0) send(key, KeyboardPacket.KEY_DOWN);
+    }
+
+    private void release(int key) {
+        if (--owners[key] == 0) send(key, KeyboardPacket.KEY_UP);
+    }
+
+    synchronized boolean handleVolumeKey(KeyEvent event) {
+        if (!focused) return false;
+        int button;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_VOLUME_UP: button = PHONE_UP; break;
+            case KeyEvent.KEYCODE_VOLUME_DOWN: button = PHONE_DOWN; break;
+            default: return false;
+        }
+        Integer key = volumeBindings.get(button);
+        if (key == null) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            // Never start a binding halfway through a hold that began outside the stream.
+            if (heldVolumeKeys.containsKey(button)) return true;
+            if (event.getRepeatCount() != 0 || event.isCanceled()) return false;
+            heldVolumeKeys.put(button, key);
+            press(key);
+            return true;
+        }
+        if (event.getAction() == KeyEvent.ACTION_UP && heldVolumeKeys.remove(button) != null) {
+            release(key);
+            return true;
+        }
+        return false;
+    }
+
+    synchronized void releaseVolumeKeys() {
+        for (int key : heldVolumeKeys.values()) release(key);
+        heldVolumeKeys.clear();
     }
 
     private void send(int key, byte direction) {
@@ -218,6 +276,7 @@ public final class ControllerLayer {
     }
 
     synchronized void releaseAll() {
+        releaseVolumeKeys();
         for (int i = 0; i < active.length; i++) filter(i, 0);
     }
 }

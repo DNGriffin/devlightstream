@@ -11,8 +11,8 @@ android {
         minSdk 21
         targetSdk 34
 
-        versionName "20.2.6-dc.2"
-        versionCode = 59
+        versionName "20.2.6-dc.3"
+        versionCode = 60
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
@@ -54,7 +54,7 @@ android {
 
             resValue "string",
                     "obtainium_app_url",
-                    "https://github.com/DNGriffin/devlightstream/releases/tag/v20.2.6-dc.2"
+                    "https://github.com/DNGriffin/devlightstream/releases/tag/v20.2.6-dc.3"
 
             applicationId "com.dngriffin.devlightstream.dc"
             dimension "root"
