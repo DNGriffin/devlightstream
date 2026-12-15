@@ -334,6 +334,7 @@ public class StreamSettings extends AppCompatActivity {
 
         public void initializePreferences() {
             addPreferencesFromResource(R.xml.preferences);
+            ControllerLayerDialog.attach(requireActivity(), getPrefs(), findPreference("controller_layer"));
             PreferenceScreen screen = getPreferenceScreen();
 
             AppCompatActivity activity = (AppCompatActivity) requireActivity();

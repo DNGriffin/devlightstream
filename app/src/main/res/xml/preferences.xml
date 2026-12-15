@@ -241,8 +241,10 @@
     <PreferenceCategory
         android:key="category_gamepad_settings"
         android:title="@string/category_gamepad_settings"
-        app:initialExpandedChildrenCount="9"
+        app:initialExpandedChildrenCount="10"
         app:iconSpaceReserved="false">
+        <Preference android:key="controller_layer" android:title="@string/controller_layer_title"
+            android:summary="@string/controller_layer_help" app:iconSpaceReserved="false" />
         <Preference android:key="dc_stick_help" android:title="DC stick tuning" android:summary="@string/dc_stick_help" android:selectable="false" app:iconSpaceReserved="false" />
         <PreferenceCategory android:title="Left stick" app:iconSpaceReserved="false">
             <com.limelight.preferences.StickPercentagePreference android:defaultValue="5" android:key="seekbar_left_stick_deadzone" android:max="99" android:dialogMessage="@string/dc_deadzone_help" android:summary="@string/dc_deadzone_help" android:text="%" android:title="Left stick: input dead zone" app:iconSpaceReserved="false" seekbar:min="0" seekbar:step="1" />

@@ -1406,6 +1406,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         // We can't guarantee the state of modifiers keys which may have
         // lifted while focus was not on us. Clear the modifier state.
         this.modifierFlags = 0;
+        if (controllerHandler != null) controllerHandler.setLayerFocus(hasFocus);
 
         // With Android native pointer capture, capture is lost when focus is lost,
         // so it must be requested again when focus is regained.

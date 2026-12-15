@@ -3,6 +3,20 @@
 devlightstream is an Android game streaming client for [Apollo](https://github.com/ClassicOldSong/Apollo) and
 [Sunshine](https://github.com/LizardByte/Sunshine), based on [Artemis Android (formerly Moonlight Noir)](https://github.com/ClassicOldSong/moonlight-android).
 
+## Controller layer macros
+
+Open **Settings → Gamepad Settings → Controller layer macros**.
+
+1. Tap **Set layer button**. Press and release the button you want to hold, such as D-pad Left, R2 or L3.
+2. Tap **Add binding**. Hold the layer button, press another button such as Square (Xbox X), then release both.
+3. Tap a keyboard key, such as **A**. Repeat for more bindings, then reconnect the stream.
+
+Tap an existing binding to change or remove it. **Choose from list** works without a connected controller and for buttons Android does not expose to Settings. The picker uses the client's gamepad layout after any face-button swaps. The layer setting also works in profiles.
+
+While **Enable layer** is on and at least one binding exists, the layer button is reserved. Press the layer first to send the mapped key. The key stays down until either control is released. The two controls are filtered from the gamepad output, including when you release the layer first. Unmapped buttons and sticks still work. Turn off the switch to restore normal gamepad input and keep your bindings.
+
+The Android client sends ordinary keyboard events over the stream. Apollo and Sunshine need no additional software or macro configuration. Some games restrict keyboard and controller input at the same time. Mouse emulation uses its own controls.
+
 ## Devlightstream DC stick tuning
 
 This experimental Android app has its own DC icon and application ID (`com.dngriffin.devlightstream.dc`). It installs alongside the original `devlightstream`, its debug build, and Artemis. Pair this app with your host separately; settings and pairing data are independent.

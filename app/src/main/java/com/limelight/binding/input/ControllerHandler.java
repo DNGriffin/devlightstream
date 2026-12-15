@@ -131,11 +131,31 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     private boolean stopped = false;
 
     private final PreferenceConfiguration prefConfig;
+    private final ControllerLayer layer;
+    private final ButtonCapture capture;
     private final StickResponse leftResponse;
     private final StickResponse rightResponse;
     private short currentControllers, initialControllers;
 
     public ControllerHandler(Activity activityContext, NvConnection conn, GameGestures gestures, PreferenceConfiguration prefConfig) {
+        this(activityContext, conn, gestures, prefConfig, null);
+    }
+
+    public interface ButtonCapture {
+        void onButtons(int deviceId, int buttons);
+    }
+
+    // Use the same Android device quirks, axis normalization and face-button settings
+    // while learning a binding, without assigning controllers or contacting a host.
+    public static ControllerHandler forCapture(Activity activity, PreferenceConfiguration config, ButtonCapture capture) {
+        return new ControllerHandler(activity, null, null, config, capture);
+    }
+
+    private ControllerHandler(Activity activityContext, NvConnection conn, GameGestures gestures,
+                              PreferenceConfiguration prefConfig, ButtonCapture capture) {
+        this.capture = capture;
+        this.layer = capture == null && prefConfig.controllerLayer.active()
+                ? new ControllerLayer(prefConfig.controllerLayer, conn, MAX_GAMEPADS) : null;
         this.activityContext = activityContext;
         this.conn = conn;
         this.gestures = gestures;
@@ -163,7 +183,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         }
 
         this.sceManager = new SceManager(activityContext);
-        this.sceManager.start();
+        if (capture == null) sceManager.start();
 
         int deadzonePercentage = prefConfig.deadzonePercentage;
 
@@ -207,6 +227,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         // consume these. Instead, let's ignore them since that's probably the
         // most likely case.
         defaultContext.ignoreBack = true;
+
+        if (capture != null) return;
 
         // Get the initially attached set of gamepads. As each gamepad receives
         // its initial InputEvent, we will move these from this set onto the
@@ -283,7 +305,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         stopped = true;
 
         // Unregister our input device callbacks
-        inputManager.unregisterInputDeviceListener(this);
+        if (capture == null) inputManager.unregisterInputDeviceListener(this);
+        if (layer != null) layer.setFocused(false);
 
         for (int i = 0; i < inputDeviceContexts.size(); i++) {
             InputDeviceContext deviceContext = inputDeviceContexts.valueAt(i);
@@ -295,7 +318,17 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             deviceContext.destroy();
         }
 
-        deviceVibrator.cancel();
+        if (capture == null) deviceVibrator.cancel();
+    }
+
+    public void setLayerFocus(boolean focused) {
+        if (layer == null || stopped) return;
+        layer.setFocused(focused);
+        if (focused) return;
+        // Button releases while another window has focus may never reach us.
+        defaultContext.clearButtons();
+        for (int i = 0; i < inputDeviceContexts.size(); i++) inputDeviceContexts.valueAt(i).clearButtons();
+        for (int i = 0; i < usbDeviceContexts.size(); i++) usbDeviceContexts.valueAt(i).clearButtons();
     }
 
     public void destroy() {
@@ -303,7 +336,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             stop();
         }
 
-        sceManager.stop();
+        if (capture == null) sceManager.stop();
         backgroundHandlerThread.quit();
     }
 
@@ -425,6 +458,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         // We must do this after clearing the currentControllers entry so this
         // causes the device to be removed on the server PC.
         if (context.assignedControllerNumber) {
+            if (layer != null) layer.filter(context.controllerNumber, 0);
             conn.sendControllerInput(context.controllerNumber, getActiveControllerMask(),
                     (short) 0,
                     (byte) 0, (byte) 0,
@@ -1219,6 +1253,11 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     private void sendControllerInputPacket(GenericControllerContext originalContext) {
+        if (stopped) return;
+        if (capture != null) {
+            capture.onButtons(originalContext.id, originalContext.buttons());
+            return;
+        }
         assignControllerNumberIfNeeded(originalContext);
 
         // Take the context's controller number and fuse all inputs with the same number
@@ -1273,6 +1312,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         }
 
         if (originalContext.mouseEmulationActive) {
+            if (layer != null) layer.filter(controllerNumber, 0);
             int changedMask = inputMap ^  originalContext.mouseEmulationLastInputMap;
 
             boolean aDown = (inputMap & ControllerPacket.A_FLAG) != 0;
@@ -1354,6 +1394,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                     (short)0, (byte)0, (byte)0, (short)0, (short)0, (short)0, (short)0);
         }
         else {
+            if (layer != null) {
+                int mask = layer.filter(controllerNumber, ControllerLayer.buttons(inputMap, leftTrigger, rightTrigger));
+                inputMap &= ~mask;
+                if ((mask & ControllerLayer.LT) != 0) leftTrigger = 0;
+                if ((mask & ControllerLayer.RT) != 0) rightTrigger = 0;
+            }
             // Transform raw, merged gamepad input exactly once; never mutate cached input.
             int left = leftResponse.apply(leftStickX, leftStickY);
             int right = rightResponse.apply(rightStickX, rightStickY);
@@ -1760,12 +1806,16 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 rt = 0;
             }
 
-            context.leftTrigger = (byte)(lt * 0xFF);
-            context.rightTrigger = (byte)(rt * 0xFF);
+            if (context.leftTriggerAxisUsed) context.leftTrigger = (byte)(lt * 0xFF);
+            if (context.rightTriggerAxisUsed) context.rightTrigger = (byte)(rt * 0xFF);
         }
 
         if (context.hatXAxis != -1 && context.hatYAxis != -1) {
-            context.inputMap &= ~(ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG);
+            // A digital D-pad can coexist with idle hat axes. Stick motion
+            // must not lift a held layer button on those devices.
+            if (context.hatXAxisUsed || Math.abs(hatX) > 0.5f) {
+                context.inputMap &= ~(ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG);
+            }
             if (hatX < -0.5) {
                 context.inputMap |= ControllerPacket.LEFT_FLAG;
                 context.hatXAxisUsed = true;
@@ -1775,7 +1825,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 context.hatXAxisUsed = true;
             }
 
-            context.inputMap &= ~(ControllerPacket.UP_FLAG | ControllerPacket.DOWN_FLAG);
+            if (context.hatYAxisUsed || Math.abs(hatY) > 0.5f) {
+                context.inputMap &= ~(ControllerPacket.UP_FLAG | ControllerPacket.DOWN_FLAG);
+            }
             if (hatY < -0.5) {
                 context.inputMap |= ControllerPacket.UP_FLAG;
                 context.hatYAxisUsed = true;
@@ -2518,7 +2570,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             // Sometimes we'll get a spurious key up event on controller disconnect.
             // Make sure it's real by checking that the key is actually down before taking
             // any action.
-            if ((context.inputMap & ControllerPacket.PLAY_FLAG) != 0 &&
+            if (capture == null && (layer == null || context.mouseEmulationActive ||
+                    !layer.consumes(context.controllerNumber, ControllerPacket.PLAY_FLAG)) &&
+                    (context.inputMap & ControllerPacket.PLAY_FLAG) != 0 &&
                     context.startUpTime - context.startDownTime > ControllerHandler.START_DOWN_TIME_MOUSE_MODE_MS) {
                 if (prefConfig.enableBackMenu && context.backMenuPending){
                     //todo 展示快捷菜单
@@ -2892,6 +2946,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             return false;
         }
 
+        // Do not turn a layer chord into a local quit, guide or select shortcut.
+        if (capture != null || (layer != null && !context.mouseEmulationActive && layer.layerDown(context.buttons()))) {
+            sendControllerInputPacket(context);
+            return true;
+        }
+
         // Start+Back+LB+RB is the quit combo
         if (context.inputMap == (ControllerPacket.BACK_FLAG | ControllerPacket.PLAY_FLAG |
                                  ControllerPacket.LB_FLAG | ControllerPacket.RB_FLAG)) {
@@ -3061,6 +3121,14 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public boolean assignedControllerNumber;
         public boolean reservedControllerNumber;
         public short controllerNumber;
+
+        int buttons() {
+            return ControllerLayer.buttons(inputMap, leftTrigger, rightTrigger);
+        }
+
+        void clearButtons() {
+            inputMap = leftTrigger = rightTrigger = 0;
+        }
 
         public int inputMap = 0;
         public byte leftTrigger = 0x00;

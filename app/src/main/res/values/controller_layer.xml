@@ -1,0 +1,34 @@
+<resources>
+    <string name="controller_layer_title">Controller layer macros</string>
+    <string name="controller_layer_help">Hold a gamepad button and press another to send a keyboard key.</string>
+    <plurals name="layer_summary">
+        <item quantity="one">%1$s · %2$d binding · %3$s</item>
+        <item quantity="other">%1$s · %2$d bindings · %3$s</item>
+    </plurals>
+    <string name="layer_on">On</string>
+    <string name="layer_off">Off</string>
+    <string name="layer_enabled">Enable layer</string>
+    <string name="layer_set">Set layer button</string>
+    <string name="layer_change">Layer button  ·  %1$s</string>
+    <string name="layer_add">Add binding</string>
+    <string name="layer_remove">Remove binding</string>
+    <string name="layer_hint">While enabled, the layer button is reserved for bindings. Other buttons work normally unless mapped and pressed with the layer. Reconnect your stream after editing.</string>
+    <string name="layer_empty">Choose a layer button, then add a binding. For example, hold D-pad Left and press Square to send A.</string>
+    <string name="layer_press">Press and release the controller button you want to hold as your layer.</string>
+    <string name="layer_hold">Hold %1$s, then press a second button on the same controller.</string>
+    <string name="layer_ready">%1$s held. Press the button to bind.</string>
+    <string name="layer_release">%1$s detected. Release to continue.</string>
+    <string name="layer_pick">Choose from list</string>
+    <string name="layer_key">Choose a key for %1$s</string>
+    <string name="layer_current">Current key · %1$s</string>
+    <string name="layer_done">Done</string>
+    <string name="layer_conflict">That button already has a binding. Remove its binding first.</string>
+    <string name="layer_letters">Letters</string>
+    <string name="layer_numbers">Numbers</string>
+    <string name="layer_controls">Controls and modifiers</string>
+    <string name="layer_navigation">Navigation and system</string>
+    <string name="layer_functions">Function keys</string>
+    <string name="layer_punctuation">Punctuation</string>
+    <string name="layer_numpad">Number pad</string>
+    <string name="layer_media">Media</string>
+</resources>

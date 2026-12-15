@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.view.Display;
 
+import com.limelight.binding.input.ControllerLayer;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.profiles.ProfilesManager;
 
@@ -243,6 +244,7 @@ public class PreferenceConfiguration {
     public FormatOption videoFormat;
     public int framePacingWarpFactor = 0;
     public int deadzonePercentage;
+    public ControllerLayer.Config controllerLayer = new ControllerLayer.Config();
     public int leftStickDeadzonePercentage = 5;
     public int rightStickDeadzonePercentage = 5;
     public int leftStickMinimumPercentage;
@@ -889,6 +891,7 @@ private static int getFramePacingValue(Context context) {
         config.rightStickScalePercentage = Math.max(0, Math.min(100,
                 prefs.getInt(RIGHT_STICK_SCALE_PREF_STRING, DEFAULT_STICK_SCALE)));
 
+        config.controllerLayer = ControllerLayer.Config.read(prefs);
         config.leftStickDeadzonePercentage = Math.max(0, Math.min(99,
                 prefs.getInt("seekbar_left_stick_deadzone", 5)));
         config.rightStickDeadzonePercentage = Math.max(0, Math.min(99,
